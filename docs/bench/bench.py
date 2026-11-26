@@ -484,7 +484,7 @@ def main():
     lazygit = find("lazygit", args.lazygit)
     real_git = shutil.which("git")
     if not ziggity:
-        sys.exit("ziggity not found. Build it first: zig build -Doptimize=ReleaseSafe")
+        sys.exit("ziggity not found. Build it first: zig build -Doptimize=safe")
     if not lazygit:
         sys.exit("lazygit not found on PATH; it is needed for the comparison column.")
     if not real_git:

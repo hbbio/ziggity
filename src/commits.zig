@@ -108,7 +108,7 @@ pub fn clearPreservedCommitMessage(app: *App) void {
 /// quitting (best-effort; stored as "subject\n<body>").
 pub fn writeCommitDraftFile(app: *App) void {
     const path = app.commit_draft_path orelse return;
-    const bytes = std.fmt.allocPrint(app.allocator, "{s}\n{s}", .{ app.commit_preserved_subject, app.commit_preserved_body }) catch return;
+    const bytes = app.allocator.print("{s}\n{s}", .{ app.commit_preserved_subject, app.commit_preserved_body }) catch return;
     defer app.allocator.free(bytes);
     std.Io.Dir.writeFile(.cwd(), app.git.io, .{ .sub_path = path, .data = bytes }) catch {};
 }
@@ -437,7 +437,7 @@ pub fn submitCommit(app: *App) !void {
     }
     const body = std.mem.trim(u8, app.commit_body_buffer.items, " \t\r\n");
     const message = if (body.len > 0)
-        try std.fmt.allocPrint(app.allocator, "{s}\n\n{s}", .{ subject, body })
+        try app.allocator.print("{s}\n\n{s}", .{ subject, body })
     else
         try app.allocator.dupe(u8, subject);
     defer app.allocator.free(message);

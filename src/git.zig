@@ -110,7 +110,7 @@ fn stripCommentLines(allocator: std.mem.Allocator, raw: []const u8) ![]u8 {
 }
 
 fn literalPathspec(allocator: std.mem.Allocator, path: []const u8) ![]u8 {
-    return std.fmt.allocPrint(allocator, ":(literal){s}", .{path});
+    return allocator.print(":(literal){s}", .{path});
 }
 
 /// Run a process like `std.process.run`, but retry briefly on a transient git
@@ -327,7 +327,7 @@ pub const Git = struct {
     /// Run an arbitrary shell command in the repository root (for user-defined
     /// custom commands). Recorded in the command log.
     pub fn runShell(self: *Git, command: []const u8) !ExecResult {
-        const entry = std.fmt.allocPrint(self.allocator, "$ {s}", .{command}) catch null;
+        const entry = self.allocator.print("$ {s}", .{command}) catch null;
         if (entry) |e| {
             if (self.command_log.items.len >= command_log_cap) {
                 self.allocator.free(self.command_log.orderedRemove(0));
@@ -387,7 +387,7 @@ pub const Git = struct {
     /// or staged (index vs HEAD) changes, with no decoration — suitable for
     /// hunk parsing and re-application.
     pub fn rawFileDiff(self: *Git, path: []const u8, staged: bool, diff_context: u32) ![]u8 {
-        const context_arg = try std.fmt.allocPrint(self.allocator, "--unified={d}", .{diff_context});
+        const context_arg = try self.allocator.print("--unified={d}", .{diff_context});
         defer self.allocator.free(context_arg);
         if (staged) {
             return self.output(&.{ "diff", "--staged", "--no-ext-diff", "--no-color", context_arg, "--", path });
@@ -407,7 +407,7 @@ pub const Git = struct {
     /// `git blame` the old (HEAD) lines `start..end` of `file`, in porcelain form
     /// so each line's originating commit hash can be parsed.
     pub fn blameRange(self: *Git, file: []const u8, start: usize, end: usize) !ExecResult {
-        const range = try std.fmt.allocPrint(self.allocator, "{d},{d}", .{ start, end });
+        const range = try self.allocator.print("{d},{d}", .{ start, end });
         defer self.allocator.free(range);
         return self.exec(&.{ "blame", "-L", range, "--porcelain", "HEAD", "--", file });
     }
@@ -418,8 +418,8 @@ pub const Git = struct {
     /// falls back to `<root>/.git/<rel>`.
     fn gitDirPath(self: *Git, rel: []const u8) ![]u8 {
         if (self.git_dir.len > 0)
-            return std.fmt.allocPrint(self.allocator, "{s}/{s}", .{ self.git_dir, rel });
-        return std.fmt.allocPrint(self.allocator, "{s}/.git/{s}", .{ self.root, rel });
+            return self.allocator.print("{s}/{s}", .{ self.git_dir, rel });
+        return self.allocator.print("{s}/.git/{s}", .{ self.root, rel });
     }
 
     /// Apply a patch to the index. `reverse` unstages (used on the staged
@@ -542,7 +542,7 @@ pub const Git = struct {
         // editor accepts the default (true) or, for reword, supplies our
         // message. These must be set via env vars: `-c core.editor` does not
         // reach the reword/squash message subprocess.
-        const seq_editor = try std.fmt.allocPrint(self.allocator, "cp '{s}'", .{todo_path});
+        const seq_editor = try self.allocator.print("cp '{s}'", .{todo_path});
         defer self.allocator.free(seq_editor);
 
         var msg_path: ?[]u8 = null;
@@ -558,7 +558,7 @@ pub const Git = struct {
             // `defer` by setting `msg_path`. Doing it the other way round would
             // let both this `errdefer` and the outer `defer` free `mp` if the
             // allocPrint below failed (double-free).
-            const editor = try std.fmt.allocPrint(self.allocator, "cp '{s}'", .{mp});
+            const editor = try self.allocator.print("cp '{s}'", .{mp});
             msg_path = mp;
             break :blk editor;
         } else try self.allocator.dupe(u8, "true");
@@ -689,7 +689,7 @@ pub const Git = struct {
     /// the remote), read via `for-each-ref` so it works from config regardless of
     /// whether the remote-tracking ref still exists. `upstream` is owned.
     fn upstreamTrack(self: *Git, branch: []const u8) !UpstreamTrack {
-        const ref = try std.fmt.allocPrint(self.allocator, "refs/heads/{s}", .{branch});
+        const ref = try self.allocator.print("refs/heads/{s}", .{branch});
         defer self.allocator.free(ref);
         var result = try self.exec(&.{ "for-each-ref", "--format=%(upstream:short)%00%(upstream:track)", ref });
         defer result.deinit(self.allocator);
@@ -715,7 +715,7 @@ pub const Git = struct {
         defer detached.deinit(self.allocator);
         if (!detached.ok()) return GitError.CommandFailed;
         const trimmed = std.mem.trim(u8, detached.stdout, " \t\r\n");
-        return std.fmt.allocPrint(self.allocator, "detached@{s}", .{trimmed});
+        return self.allocator.print("detached@{s}", .{trimmed});
     }
 
     /// HEAD's full commit hash, or an empty string on an unborn branch (a fresh
@@ -965,7 +965,7 @@ pub const Git = struct {
         const tz = line[last + 1 ..];
         const prev = std.mem.lastIndexOfScalar(u8, line[0..last], ' ') orelse return error.ParseFailed;
         const epoch = line[prev + 1 .. last];
-        return std.fmt.allocPrint(allocator, "{s} {s}", .{ epoch, tz });
+        return allocator.print("{s} {s}", .{ epoch, tz });
     }
 
     /// The merge base of HEAD and `ref` (their common ancestor, the fork point),
@@ -1158,7 +1158,7 @@ pub const Git = struct {
     /// `base target`. For PR/commit document generation. Owned.
     pub fn refDiff(self: *Git, base: []const u8, target: []const u8, three_dot: bool) ![]u8 {
         if (three_dot) {
-            const spec = try std.fmt.allocPrint(self.allocator, "{s}...{s}", .{ base, target });
+            const spec = try self.allocator.print("{s}...{s}", .{ base, target });
             defer self.allocator.free(spec);
             return self.diffWithFallback(
                 &.{ "diff", "--no-color", "--no-ext-diff", spec },
@@ -1177,7 +1177,7 @@ pub const Git = struct {
     pub fn refLog(self: *Git, base: []const u8, target: []const u8, limit: usize) ![]u8 {
         var nbuf: [16]u8 = undefined;
         const narg = std.fmt.bufPrint(&nbuf, "-{d}", .{limit}) catch "-200";
-        const range = try std.fmt.allocPrint(self.allocator, "{s}..{s}", .{ base, target });
+        const range = try self.allocator.print("{s}..{s}", .{ base, target });
         defer self.allocator.free(range);
         var res = self.exec(&.{ "log", narg, "--no-color", "--format=- %s%n%b", range }) catch
             return self.allocator.dupe(u8, "");
@@ -1220,7 +1220,7 @@ pub const Git = struct {
     /// The `n` most recent commit subjects (newline-separated), so the model can
     /// pick up the repo's commit-message conventions. Owned; empty on failure.
     pub fn recentSubjects(self: *Git, n: usize) ![]u8 {
-        const narg = std.fmt.allocPrint(self.allocator, "-{d}", .{n}) catch return self.allocator.dupe(u8, "");
+        const narg = self.allocator.print("-{d}", .{n}) catch return self.allocator.dupe(u8, "");
         defer self.allocator.free(narg);
         var res = self.exec(&.{ "log", narg, "--no-merges", "--format=%s" }) catch return self.allocator.dupe(u8, "");
         defer res.deinit(self.allocator);
@@ -1244,7 +1244,7 @@ pub const Git = struct {
     /// (e.g. "title"/"desc") separates concurrent requests' temp files. ziggity
     /// treats the command as a black box: prompt in, completion out.
     pub fn runAiCommand(self: *Git, command: []const u8, slot: []const u8, prompt: []const u8) !ExecResult {
-        const name = try std.fmt.allocPrint(self.allocator, "ziggity-ai-{s}", .{slot});
+        const name = try self.allocator.print("ziggity-ai-{s}", .{slot});
         defer self.allocator.free(name);
         const path = try self.gitDirPath(name);
         defer self.allocator.free(path);
@@ -1269,7 +1269,7 @@ pub const Git = struct {
     }
 
     pub fn loadCommits(self: *Git, ref_name: []const u8, limit: usize) ![]model.Commit {
-        const limit_arg = try std.fmt.allocPrint(self.allocator, "-{d}", .{limit});
+        const limit_arg = try self.allocator.print("-{d}", .{limit});
         defer self.allocator.free(limit_arg);
 
         var argv: std.ArrayList([]const u8) = .empty;
@@ -1292,13 +1292,13 @@ pub const Git = struct {
         var grep_arg: ?[]u8 = null;
         defer if (grep_arg) |a| self.allocator.free(a);
         if (self.log_grep) |g| {
-            grep_arg = try std.fmt.allocPrint(self.allocator, "--grep={s}", .{g});
+            grep_arg = try self.allocator.print("--grep={s}", .{g});
             try argv.appendSlice(self.allocator, &.{ "--regexp-ignore-case", grep_arg.? });
         }
         var author_arg: ?[]u8 = null;
         defer if (author_arg) |a| self.allocator.free(a);
         if (self.log_author) |a| {
-            author_arg = try std.fmt.allocPrint(self.allocator, "--author={s}", .{a});
+            author_arg = try self.allocator.print("--author={s}", .{a});
             try argv.append(self.allocator, author_arg.?);
         }
         // A pathspec must come last, after a `--` separator.
@@ -1341,7 +1341,7 @@ pub const Git = struct {
     /// upstream, ↓ — to pull). Ahead commits are grouped first. Empty when there
     /// is no upstream or the branch is in sync.
     pub fn loadDivergence(self: *Git, limit: usize) ![]model.Commit {
-        const limit_arg = try std.fmt.allocPrint(self.allocator, "-{d}", .{limit});
+        const limit_arg = try self.allocator.print("-{d}", .{limit});
         defer self.allocator.free(limit_arg);
         var result = self.exec(&.{
             "log",
@@ -1410,7 +1410,7 @@ pub const Git = struct {
     }
 
     pub fn loadReflog(self: *Git, limit: usize) ![]model.Commit {
-        const limit_arg = try std.fmt.allocPrint(self.allocator, "-{d}", .{limit});
+        const limit_arg = try self.allocator.print("-{d}", .{limit});
         defer self.allocator.free(limit_arg);
         // %gd is the reflog selector (HEAD@{n}); %gs the reflog subject. They
         // map onto the Commit model's refs/subject fields for reuse.
@@ -1453,7 +1453,7 @@ pub const Git = struct {
     /// a merge's first-parent diff (what it brought into the mainline) instead of
     /// the empty combined diff; a no-op for regular and root commits.
     pub fn diffForCommitFile(self: *Git, hash: []const u8, path: []const u8, diff_context: u32) ![]u8 {
-        const context_arg = try std.fmt.allocPrint(self.allocator, "--unified={d}", .{diff_context});
+        const context_arg = try self.allocator.print("--unified={d}", .{diff_context});
         defer self.allocator.free(context_arg);
         var result = try self.exec(&.{ "show", "-m", "--first-parent", hash, "--no-ext-diff", "--no-color", context_arg, "--format=", "--", path });
         errdefer result.deinit(self.allocator);
@@ -1561,12 +1561,12 @@ pub const Git = struct {
     /// relocation is not consulted, keeping the common no-hook case to a single
     /// `access` check with no subprocess spawned.
     pub fn prepareCommitMsg(self: *Git) !?[]u8 {
-        const hook_path = try std.fmt.allocPrint(self.allocator, "{s}/hooks/prepare-commit-msg", .{self.git_dir});
+        const hook_path = try self.allocator.print("{s}/hooks/prepare-commit-msg", .{self.git_dir});
         defer self.allocator.free(hook_path);
         // Cheap gate: no runnable hook -> nothing to do (one syscall, no process).
         std.Io.Dir.access(.cwd(), self.io, hook_path, .{ .execute = true }) catch return null;
 
-        const msg_path = try std.fmt.allocPrint(self.allocator, "{s}/COMMIT_EDITMSG", .{self.git_dir});
+        const msg_path = try self.allocator.print("{s}/COMMIT_EDITMSG", .{self.git_dir});
         defer self.allocator.free(msg_path);
         // Seed an empty template for the hook to populate, mirroring git's flow.
         std.Io.Dir.writeFile(.cwd(), self.io, .{ .sub_path = msg_path, .data = "" }) catch return null;
@@ -1607,7 +1607,7 @@ pub const Git = struct {
             if (std.mem.eql(u8, std.mem.trim(u8, line, " \t\r"), path)) return self.successResult();
         }
         const needs_nl = existing.len > 0 and existing[existing.len - 1] != '\n';
-        const updated = try std.fmt.allocPrint(self.allocator, "{s}{s}{s}\n", .{ existing, if (needs_nl) "\n" else "", path });
+        const updated = try self.allocator.print("{s}{s}{s}\n", .{ existing, if (needs_nl) "\n" else "", path });
         defer self.allocator.free(updated);
         try std.Io.Dir.writeFile(.cwd(), self.io, .{ .sub_path = abs_file, .data = updated });
         return self.successResult();
@@ -1615,7 +1615,7 @@ pub const Git = struct {
 
     /// Add `path` to the repo's `.gitignore` (shared and committed with the team).
     pub fn ignoreFile(self: *Git, path: []const u8) !ExecResult {
-        const gi = try std.fmt.allocPrint(self.allocator, "{s}/.gitignore", .{self.root});
+        const gi = try self.allocator.print("{s}/.gitignore", .{self.root});
         defer self.allocator.free(gi);
         return self.appendIgnoreEntry(gi, path);
     }
@@ -1721,7 +1721,7 @@ pub const Git = struct {
     /// Delete a tag on a remote: `git push <remote> --delete refs/tags/<tag>`.
     /// The `refs/tags/` prefix disambiguates from a same-named branch.
     pub fn deleteRemoteTag(self: *Git, remote: []const u8, name: []const u8) !ExecResult {
-        const ref = try std.fmt.allocPrint(self.allocator, "refs/tags/{s}", .{name});
+        const ref = try self.allocator.print("refs/tags/{s}", .{name});
         defer self.allocator.free(ref);
         return self.exec(&.{ "push", remote, "--delete", ref });
     }
@@ -1765,7 +1765,7 @@ pub const Git = struct {
         var r = try self.exec(&.{ "checkout", "-b", name });
         if (!r.ok()) return r;
         r.deinit(self.allocator);
-        const upstream = try std.fmt.allocPrint(self.allocator, "{s}@{{u}}", .{original});
+        const upstream = try self.allocator.print("{s}@{{u}}", .{original});
         defer self.allocator.free(upstream);
         return self.exec(&.{ "branch", "-f", original, upstream });
     }
@@ -1780,7 +1780,7 @@ pub const Git = struct {
 
     /// Set the current branch's upstream tracking ref (e.g. `origin/main`).
     pub fn setUpstream(self: *Git, ref: []const u8) !ExecResult {
-        const arg = try std.fmt.allocPrint(self.allocator, "--set-upstream-to={s}", .{ref});
+        const arg = try self.allocator.print("--set-upstream-to={s}", .{ref});
         defer self.allocator.free(arg);
         return self.exec(&.{ "branch", arg });
     }
@@ -1817,7 +1817,7 @@ pub const Git = struct {
     /// Fast-forward a non-checked-out local branch to its remote tracking ref
     /// without checking it out, via a fetch refspec `<remote_ref>:<local>`.
     pub fn fastForwardBranch(self: *Git, remote: []const u8, remote_ref: []const u8, local: []const u8) !ExecResult {
-        const refspec = try std.fmt.allocPrint(self.allocator, "{s}:{s}", .{ remote_ref, local });
+        const refspec = try self.allocator.print("{s}:{s}", .{ remote_ref, local });
         defer self.allocator.free(refspec);
         return self.exec(&.{ "fetch", remote, refspec });
     }
@@ -1862,14 +1862,14 @@ pub const Git = struct {
 
     /// Read a working-tree file (relative to the repo root) into an owned slice.
     pub fn readWorkingFile(self: *Git, path: []const u8) ![]u8 {
-        const full = try std.fmt.allocPrint(self.allocator, "{s}/{s}", .{ self.root, path });
+        const full = try self.allocator.print("{s}/{s}", .{ self.root, path });
         defer self.allocator.free(full);
         return std.Io.Dir.readFileAlloc(.cwd(), self.io, full, self.allocator, .limited(64 * 1024 * 1024));
     }
 
     /// Overwrite a working-tree file (relative to the repo root) with `data`.
     pub fn writeWorkingFile(self: *Git, path: []const u8, data: []const u8) !void {
-        const full = try std.fmt.allocPrint(self.allocator, "{s}/{s}", .{ self.root, path });
+        const full = try self.allocator.print("{s}/{s}", .{ self.root, path });
         defer self.allocator.free(full);
         try std.Io.Dir.writeFile(.cwd(), self.io, .{ .sub_path = full, .data = data });
     }
@@ -1904,7 +1904,7 @@ pub const Git = struct {
 
     /// Commit the staged changes as a `fixup! <subject of hash>` commit.
     pub fn createFixup(self: *Git, hash: []const u8) !ExecResult {
-        const arg = try std.fmt.allocPrint(self.allocator, "--fixup={s}", .{hash});
+        const arg = try self.allocator.print("--fixup={s}", .{hash});
         defer self.allocator.free(arg);
         return self.exec(&.{ "commit", arg });
     }
@@ -1914,7 +1914,7 @@ pub const Git = struct {
     /// message with `message`. `orig_subject` must match the target's original
     /// subject so `--autosquash` can pair them.
     pub fn createAmendMarker(self: *Git, orig_subject: []const u8, message: []const u8) !ExecResult {
-        const marker = try std.fmt.allocPrint(self.allocator, "amend! {s}", .{orig_subject});
+        const marker = try self.allocator.print("amend! {s}", .{orig_subject});
         defer self.allocator.free(marker);
         return self.exec(&.{ "commit", "-m", marker, "-m", message });
     }
@@ -1943,7 +1943,7 @@ pub const Git = struct {
     /// <hash>^1 <hash>`. Runs like the other rebases (autostash, lock retry, no
     /// editor); may stop on conflict, handled by the usual merge/rebase flow.
     pub fn dropMergeCommit(self: *Git, hash: []const u8) !ExecResult {
-        const first_parent = try std.fmt.allocPrint(self.allocator, "{s}^1", .{hash});
+        const first_parent = try self.allocator.print("{s}^1", .{hash});
         defer self.allocator.free(first_parent);
         var env = try self.environ.clone(self.allocator);
         defer env.deinit();
@@ -2091,19 +2091,19 @@ pub const Git = struct {
     }
 
     pub fn stashApply(self: *Git, index: usize) !ExecResult {
-        const selector = try std.fmt.allocPrint(self.allocator, "stash@{{{d}}}", .{index});
+        const selector = try self.allocator.print("stash@{{{d}}}", .{index});
         defer self.allocator.free(selector);
         return self.exec(&.{ "stash", "apply", selector });
     }
 
     pub fn stashPop(self: *Git, index: usize) !ExecResult {
-        const selector = try std.fmt.allocPrint(self.allocator, "stash@{{{d}}}", .{index});
+        const selector = try self.allocator.print("stash@{{{d}}}", .{index});
         defer self.allocator.free(selector);
         return self.exec(&.{ "stash", "pop", selector });
     }
 
     pub fn stashDrop(self: *Git, index: usize) !ExecResult {
-        const selector = try std.fmt.allocPrint(self.allocator, "stash@{{{d}}}", .{index});
+        const selector = try self.allocator.print("stash@{{{d}}}", .{index});
         defer self.allocator.free(selector);
         return self.exec(&.{ "stash", "drop", selector });
     }
@@ -2126,7 +2126,7 @@ pub const Git = struct {
     /// `message` (git has no in-place rename). The renamed stash returns to the
     /// top of the list.
     pub fn renameStash(self: *Git, index: usize, hash: []const u8, message: []const u8) !ExecResult {
-        const selector = try std.fmt.allocPrint(self.allocator, "stash@{{{d}}}", .{index});
+        const selector = try self.allocator.print("stash@{{{d}}}", .{index});
         defer self.allocator.free(selector);
         var r = try self.exec(&.{ "stash", "drop", selector });
         if (!r.ok()) return r;

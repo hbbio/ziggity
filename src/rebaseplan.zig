@@ -237,7 +237,7 @@ fn execute(app: *App) !void {
     const todo = try aw.toOwnedSlice();
     defer app.allocator.free(todo);
 
-    const base_ref = try std.fmt.allocPrint(app.allocator, "{s}^", .{app.rebase_plan_base});
+    const base_ref = try app.allocator.print("{s}^", .{app.rebase_plan_base});
     defer app.allocator.free(base_ref);
 
     // Exit plan mode before queuing; the mutation owns its own copies.

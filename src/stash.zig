@@ -60,7 +60,7 @@ pub fn createPatchFromSelectedStash(self: *App) !void {
         try self.setMessage("stash has no changes to patch", .{});
         return;
     }
-    const filename = try std.fmt.allocPrint(self.allocator, "stash-{d}.patch", .{entry.index});
+    const filename = try self.allocator.print("stash-{d}.patch", .{entry.index});
     defer self.allocator.free(filename);
     self.git.writeWorkingFile(filename, res.stdout) catch {
         try self.setMessage("could not write {s}", .{filename});

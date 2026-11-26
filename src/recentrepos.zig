@@ -218,7 +218,7 @@ test "recordOrder moves to front, dedups, and caps the list" {
     }
     var i: usize = 0;
     while (i < max_entries) : (i += 1) {
-        const s = try std.fmt.allocPrint(a, "/repo{d}", .{i});
+        const s = try a.print("/repo{d}", .{i});
         try bufs.append(a, s);
         try full.append(a, s);
     }

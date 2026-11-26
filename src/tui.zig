@@ -1216,7 +1216,8 @@ pub fn run(init: std.process.Init, app: *app_mod.App) !void {
                     .grep = if (filters.grep) |g| async_allocator.dupe(u8, g) catch null else null,
                     .author = if (filters.author) |x| async_allocator.dupe(u8, x) catch null else null,
                     .path = if (filters.path) |p| async_allocator.dupe(u8, p) catch null else null,
-                    .branch_sort = app.git.branch_sort, .log_order = app.git.log_order,
+                    .branch_sort = app.git.branch_sort,
+                    .log_order = app.git.log_order,
                     .untracked = app.git.untracked_files,
                     .commit_limit = app.commit_limit,
                     .result = null,
@@ -1809,7 +1810,7 @@ fn render(vx: *vaxis.Vaxis, app: *app_mod.App) void {
                 "(esc to cancel filter)"
             else
                 "(filtered)";
-            const w = tabbedPanel(root, 0, y, side_w, files_h, 2, &files_tabs, @intFromEnum(app.files_tab), files_suffix, app.focus == .files, listScrollInfo(app, .files));
+            const w = tabbedPanel(root, 0, y, side_w, files_h, 2, &files_tabs, @backingInt(app.files_tab), files_suffix, app.focus == .files, listScrollInfo(app, .files));
             beginListPan(app, .files);
             switch (app.files_tab) {
                 .files => drawFiles(w, app),
@@ -1847,7 +1848,7 @@ fn render(vx: *vaxis.Vaxis, app: *app_mod.App) void {
                     (if (app.focus == .branches) "(esc to cancel filter)" else "(filtered)")
                 else
                     "";
-                break :blk tabbedPanel(root, 0, y, side_w, branches_h, 3, &branches_tabs, @intFromEnum(app.branches_tab), suffix, app.focus == .branches, listScrollInfo(app, .branches));
+                break :blk tabbedPanel(root, 0, y, side_w, branches_h, 3, &branches_tabs, @backingInt(app.branches_tab), suffix, app.focus == .branches, listScrollInfo(app, .branches));
             };
             beginListPan(app, .branches);
             drawBranches(w, app);
@@ -1873,7 +1874,7 @@ fn render(vx: *vaxis.Vaxis, app: *app_mod.App) void {
                     (if (app.focus == .commits) "(esc to cancel filter)" else "(filtered)")
                 else
                     "";
-                break :blk tabbedPanel(root, 0, y, side_w, commits_h, 4, &commits_tabs, @intFromEnum(app.commits_tab), suffix, app.focus == .commits, listScrollInfo(app, .commits));
+                break :blk tabbedPanel(root, 0, y, side_w, commits_h, 4, &commits_tabs, @backingInt(app.commits_tab), suffix, app.focus == .commits, listScrollInfo(app, .commits));
             };
             beginListPan(app, .commits);
             drawCommits(w, app);
@@ -1890,68 +1891,67 @@ fn render(vx: *vaxis.Vaxis, app: *app_mod.App) void {
 
     // The main/diff panel, unless a side panel is full-screen (main_w == 0).
     if (main_w > 0) {
-    const main_title = if (app.staging_patch_mode)
-        "Building patch (esc back)"
-    else if (app.staging_active)
-        (if (app.staging_staged_view) "Staging - staged" else "Staging - unstaged")
-    else if (app.diff_base) |diff_ref| blk: {
-        // git's own notation carries the whole state: the order around the
-        // dots is the direction (left = the diff's "from"), and the dot count
-        // is the mode (.. full difference, ... merge-base / only the selected
-        // side's changes). Both sides show their real ref; "selected" only
-        // appears when the cursor is somewhere without a diffable ref.
-        const dots: []const u8 = if (app.diff_three_dot) "..." else "..";
-        const base = diffTitleRef(diff_ref);
-        const target: []const u8 = if (diffmode_mod.selectedRefForDiff(app)) |t| diffTitleRef(t) else "selected";
-        break :blk (if (app.diff_reverse)
-            std.fmt.bufPrint(&app.main_title_buf, "Diff [{s}{s}{s}]", .{ target, dots, base })
+        const main_title = if (app.staging_patch_mode)
+            "Building patch (esc back)"
+        else if (app.staging_active)
+            (if (app.staging_staged_view) "Staging - staged" else "Staging - unstaged")
+        else if (app.diff_base) |diff_ref| blk: {
+            // git's own notation carries the whole state: the order around the
+            // dots is the direction (left = the diff's "from"), and the dot count
+            // is the mode (.. full difference, ... merge-base / only the selected
+            // side's changes). Both sides show their real ref; "selected" only
+            // appears when the cursor is somewhere without a diffable ref.
+            const dots: []const u8 = if (app.diff_three_dot) "..." else "..";
+            const base = diffTitleRef(diff_ref);
+            const target: []const u8 = if (diffmode_mod.selectedRefForDiff(app)) |t| diffTitleRef(t) else "selected";
+            break :blk (if (app.diff_reverse)
+                std.fmt.bufPrint(&app.main_title_buf, "Diff [{s}{s}{s}]", .{ target, dots, base })
+            else
+                std.fmt.bufPrint(&app.main_title_buf, "Diff [{s}{s}{s}]", .{ base, dots, target })) catch "Diff [diffing]";
+        } else if (app.contentFocus() == .branches and app.selectedBranchRefName() != null)
+            // A selected branch/tag shows its commit graph, titled "Log".
+            "Log"
+        else if (app.focus == .main and app.contentFocus() == .files and app.files_tab == .files and app.selectedFile() != null)
+            // Tabbed into a working-tree file's diff: advertise that <enter> opens
+            // the stage/unstage view (the behaviour isn't otherwise discoverable).
+            "Diff (enter to stage)"
         else
-            std.fmt.bufPrint(&app.main_title_buf, "Diff [{s}{s}{s}]", .{ base, dots, target })) catch "Diff [diffing]";
-    }
-    else if (app.contentFocus() == .branches and app.selectedBranchRefName() != null)
-        // A selected branch/tag shows its commit graph, titled "Log".
-        "Log"
-    else if (app.focus == .main and app.contentFocus() == .files and app.files_tab == .files and app.selectedFile() != null)
-        // Tabbed into a working-tree file's diff: advertise that <enter> opens
-        // the stage/unstage view (the behaviour isn't otherwise discoverable).
-        "Diff (enter to stage)"
-    else
-        "Diff";
-    // Clamp the main panel's scroll to the current content (using the previous
-    // frame's measured size) before drawing. Selecting a different item replaces
-    // the preview without touching the scroll, so a scroll left over from a
-    // longer/wider diff could otherwise skip past all of a shorter one and render
-    // the panel blank.
-    app.main_scroll = @min(app.main_scroll, app.maxMainScroll());
-    app.main_hscroll = @min(app.main_hscroll, app.maxMainHScroll());
-    if (app.staging_active and app.staging_split and !app.staging_patch_mode) {
-        // Split staging view: two panes (Unstaged | Staged) fill the main area.
-        drawStagingSplit(root, app, side_w, 0, main_w, body_h);
-    } else {
-        const scroll: ScrollInfo = .{ .len = app.mainContentLines(), .pos = app.main_scroll };
-        // In the single-pane staging view, `[`/`]` switch the unstaged/staged
-        // side, so show them as a highlighted tab strip.
-        const wrap_tag: []const u8 = if (app.wrap_diff) "\u{21A9} wrap" else "";
-        const title_shown = titleWithWrap(app, main_title, &main_title_wrap_buf);
-        const main = if (app.staging_active and !app.staging_patch_mode) blk: {
-            const staging_tabs = [_][]const u8{ "Unstaged", "Staged" };
-            break :blk tabbedPanel(root, side_w, 0, main_w, body_h, null, &staging_tabs, @as(usize, if (app.staging_staged_view) 1 else 0), wrap_tag, app.focus == .main, scroll);
-        } else if (app.diff_base != null) blk: {
-            // Diffing mode: the title carries the whole state (base..selected),
-            // so draw it in the warning colour — the same "a mode is active"
-            // signal the commit-filter indicator uses.
-            const frame = panelBorder(root, side_w, 0, main_w, body_h, app.focus == .main, scroll);
-            if (main_w >= 4 and body_h >= 3)
-                _ = drawTitleSpan(frame.raw, main_w, 2, title_shown, styles().warning);
-            break :blk frame.inner;
-        } else panel(root, side_w, 0, main_w, body_h, title_shown, app.focus == .main, scroll);
-        app.main_view_height = main.height;
-        app.main_view_width = main.width;
-        if (app.showAboutSplash()) drawAbout(main, app) else {
-            refreshOnDiffChange(vx, app);
-            drawDiff(main, app);
+            "Diff";
+        // Clamp the main panel's scroll to the current content (using the previous
+        // frame's measured size) before drawing. Selecting a different item replaces
+        // the preview without touching the scroll, so a scroll left over from a
+        // longer/wider diff could otherwise skip past all of a shorter one and render
+        // the panel blank.
+        app.main_scroll = @min(app.main_scroll, app.maxMainScroll());
+        app.main_hscroll = @min(app.main_hscroll, app.maxMainHScroll());
+        if (app.staging_active and app.staging_split and !app.staging_patch_mode) {
+            // Split staging view: two panes (Unstaged | Staged) fill the main area.
+            drawStagingSplit(root, app, side_w, 0, main_w, body_h);
+        } else {
+            const scroll: ScrollInfo = .{ .len = app.mainContentLines(), .pos = app.main_scroll };
+            // In the single-pane staging view, `[`/`]` switch the unstaged/staged
+            // side, so show them as a highlighted tab strip.
+            const wrap_tag: []const u8 = if (app.wrap_diff) "\u{21A9} wrap" else "";
+            const title_shown = titleWithWrap(app, main_title, &main_title_wrap_buf);
+            const main = if (app.staging_active and !app.staging_patch_mode) blk: {
+                const staging_tabs = [_][]const u8{ "Unstaged", "Staged" };
+                break :blk tabbedPanel(root, side_w, 0, main_w, body_h, null, &staging_tabs, @as(usize, if (app.staging_staged_view) 1 else 0), wrap_tag, app.focus == .main, scroll);
+            } else if (app.diff_base != null) blk: {
+                // Diffing mode: the title carries the whole state (base..selected),
+                // so draw it in the warning colour — the same "a mode is active"
+                // signal the commit-filter indicator uses.
+                const frame = panelBorder(root, side_w, 0, main_w, body_h, app.focus == .main, scroll);
+                if (main_w >= 4 and body_h >= 3)
+                    _ = drawTitleSpan(frame.raw, main_w, 2, title_shown, styles().warning);
+                break :blk frame.inner;
+            } else panel(root, side_w, 0, main_w, body_h, title_shown, app.focus == .main, scroll);
+            app.main_view_height = main.height;
+            app.main_view_width = main.width;
+            if (app.showAboutSplash()) drawAbout(main, app) else {
+                refreshOnDiffChange(vx, app);
+                drawDiff(main, app);
+            }
         }
-    }
     }
     // Indent the footer by one column so it lines up with the panel content
     // (just inside the left `│` border) and clears the terminal's rounded
@@ -3120,7 +3120,7 @@ fn drawAiFailure(win: vaxis.Window, row: u16, col: u16, detail: ?[]const u8, sty
             var shown = d;
             var ellipsis = false;
             if (shown.len > budget) {
-                shown = d[0 .. budget -| 1];
+                shown = d[0..budget -| 1];
                 ellipsis = true;
             }
             var buf: [256]u8 = undefined;

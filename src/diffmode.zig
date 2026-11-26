@@ -95,12 +95,11 @@ fn openDiffingDialog(app: *App) !void {
     const base = app.diff_base.?;
     const dots: []const u8 = if (app.diff_three_dot) "..." else "..";
     app.allocator.free(app.op_command);
-    app.op_command = try std.fmt.allocPrint(app.allocator, "git diff {s}{s}<selected>", .{ base, dots });
+    app.op_command = try app.allocator.print("git diff {s}{s}<selected>", .{ base, dots });
     app.allocator.free(app.op_summary);
     app.op_summary = try app.allocator.dupe(u8, "Diffing mode");
     app.allocator.free(app.op_output);
-    app.op_output = try std.fmt.allocPrint(app.allocator,
-        "Base marked: {s} (its row shows a \u{25C6})\n\n" ++
+    app.op_output = try app.allocator.print("Base marked: {s} (its row shows a \u{25C6})\n\n" ++
         "Select any other commit, branch or tag; the Diff panel follows,\n" ++
         "showing:\n\n" ++
         "    git diff {s}{s}selected\n\n" ++
@@ -196,12 +195,12 @@ fn openPrForBranch(app: *App, branch: []const u8) !void {
 /// and Bitbucket `/pull-requests/`.
 fn existingPrUrl(allocator: std.mem.Allocator, base: []const u8, number: u32) ![]u8 {
     if (std.mem.indexOf(u8, base, "bitbucket") != null) {
-        return std.fmt.allocPrint(allocator, "{s}/pull-requests/{d}", .{ base, number });
+        return allocator.print("{s}/pull-requests/{d}", .{ base, number });
     }
     return switch (forgeOf(base)) {
-        .gitlab => std.fmt.allocPrint(allocator, "{s}/-/merge_requests/{d}", .{ base, number }),
-        .gitea => std.fmt.allocPrint(allocator, "{s}/pulls/{d}", .{ base, number }),
-        .github => std.fmt.allocPrint(allocator, "{s}/pull/{d}", .{ base, number }),
+        .gitlab => allocator.print("{s}/-/merge_requests/{d}", .{ base, number }),
+        .gitea => allocator.print("{s}/pulls/{d}", .{ base, number }),
+        .github => allocator.print("{s}/pull/{d}", .{ base, number }),
     };
 }
 
@@ -215,12 +214,12 @@ fn existingPrUrl(allocator: std.mem.Allocator, base: []const u8, number: u32) ![
 ///   - Bitbucket:       `/pull-requests/new?source=<branch>`
 fn pullRequestUrl(allocator: std.mem.Allocator, base: []const u8, branch: []const u8) ![]u8 {
     if (std.mem.indexOf(u8, base, "bitbucket") != null) {
-        return std.fmt.allocPrint(allocator, "{s}/pull-requests/new?source={s}", .{ base, branch });
+        return allocator.print("{s}/pull-requests/new?source={s}", .{ base, branch });
     }
     return switch (forgeOf(base)) {
-        .gitlab => std.fmt.allocPrint(allocator, "{s}/-/merge_requests/new?merge_request%5Bsource_branch%5D={s}", .{ base, branch }),
-        .gitea => std.fmt.allocPrint(allocator, "{s}/compare/{s}", .{ base, branch }),
-        .github => std.fmt.allocPrint(allocator, "{s}/compare/{s}?expand=1", .{ base, branch }),
+        .gitlab => allocator.print("{s}/-/merge_requests/new?merge_request%5Bsource_branch%5D={s}", .{ base, branch }),
+        .gitea => allocator.print("{s}/compare/{s}", .{ base, branch }),
+        .github => allocator.print("{s}/compare/{s}?expand=1", .{ base, branch }),
     };
 }
 
@@ -249,7 +248,7 @@ fn forgeOf(base: []const u8) Forge {
 /// GitHub and Gitea/Codeberg both use a plain `/commit/<hash>`.
 fn commitWebUrl(allocator: std.mem.Allocator, base: []const u8, hash: []const u8) ![]u8 {
     const path = if (forgeOf(base) == .gitlab) "/-/commit/" else "/commit/";
-    return std.fmt.allocPrint(allocator, "{s}{s}{s}", .{ base, path, hash });
+    return allocator.print("{s}{s}{s}", .{ base, path, hash });
 }
 
 /// The forge's web page for a branch or tag ref. GitHub uses `/tree/<ref>`,
@@ -257,9 +256,9 @@ fn commitWebUrl(allocator: std.mem.Allocator, base: []const u8, hash: []const u8
 /// `/src/tag/<ref>`.
 fn refWebUrl(allocator: std.mem.Allocator, base: []const u8, name: []const u8, is_tag: bool) ![]u8 {
     return switch (forgeOf(base)) {
-        .github => std.fmt.allocPrint(allocator, "{s}/tree/{s}", .{ base, name }),
-        .gitlab => std.fmt.allocPrint(allocator, "{s}/-/tree/{s}", .{ base, name }),
-        .gitea => std.fmt.allocPrint(allocator, "{s}/src/{s}/{s}", .{ base, if (is_tag) "tag" else "branch", name }),
+        .github => allocator.print("{s}/tree/{s}", .{ base, name }),
+        .gitlab => allocator.print("{s}/-/tree/{s}", .{ base, name }),
+        .gitea => allocator.print("{s}/src/{s}/{s}", .{ base, if (is_tag) "tag" else "branch", name }),
     };
 }
 

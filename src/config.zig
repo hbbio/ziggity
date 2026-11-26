@@ -475,7 +475,7 @@ pub const Config = struct {
             try cfg.applyFile(allocator, io, path);
         }
 
-        const repo_config = try std.fmt.allocPrint(allocator, "{s}/.ziggity.ini", .{repo_root});
+        const repo_config = try allocator.print("{s}/.ziggity.ini", .{repo_root});
         defer allocator.free(repo_config);
         try cfg.applyFile(allocator, io, repo_config);
 

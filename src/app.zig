@@ -3052,8 +3052,7 @@ test "review wrap toggle keeps the selected hunk header pinned to the top" {
     a.free(app.diff);
     // Three hunks; the middle one has a long line so wrapping changes the row
     // count. Headers sit at diff lines 1, 4 and 7.
-    app.diff = try a.dupe(u8,
-        "diff --git a/x b/x\n" ++
+    app.diff = try a.dupe(u8, "diff --git a/x b/x\n" ++
         "@@ -1,1 +1,1 @@\n-a\n+b\n" ++
         "@@ -20,1 +20,1 @@\n" ++
         "-the quick brown fox jumps over the lazy dog and then keeps on running far away\n" ++
@@ -3144,8 +3143,7 @@ test "review mouse click selects the hunk, including its bottom separator row" {
     defer deinitTestApp(&app);
 
     a.free(app.diff);
-    app.diff = try a.dupe(u8,
-        "diff --git a/x b/x\n" ++
+    app.diff = try a.dupe(u8, "diff --git a/x b/x\n" ++
         "@@ -1,1 +1,1 @@\n-a\n+b\n" ++
         "@@ -10,1 +10,1 @@\n-c\n+d\n");
     app.main_view_width = 120;
@@ -4248,8 +4246,8 @@ pub const App = struct {
     // Sentinel-terminated on purpose: `std.process.executablePathAlloc` returns
     // a `[:0]u8`, i.e. it allocates n+1 bytes for an n-byte path. Storing that
     // as a plain `[]u8` drops the sentinel from the type, so `deinit` would free
-    // n bytes of an n+1-byte allocation. The DebugAllocator (`init.gpa` in
-    // ReleaseSafe builds) derives the size class from the freed length; when n is
+    // n bytes of an n+1-byte allocation. The SafeAllocator (`init.gpa` in
+    // `safe` builds) derives the size class from the freed length; when n is
     // a power of two (`/usr/bin/ziggity` is 16 bytes) that lands in a different
     // bucket than the allocation and panics "Invalid free" on quit (issue #19).
     exe_path: ?[:0]u8 = null,
@@ -4458,7 +4456,7 @@ pub const App = struct {
         if (env_map.get("GIT_SSH_COMMAND") == null) {
             if (git.coreSshCommand()) |base| {
                 defer allocator.free(base);
-                if (std.fmt.allocPrint(allocator, "{s} -o BatchMode=yes", .{base})) |cmd| {
+                if (allocator.print("{s} -o BatchMode=yes", .{base})) |cmd| {
                     defer allocator.free(cmd);
                     env_map.put("GIT_SSH_COMMAND", cmd) catch {};
                 } else |_| {}
@@ -6129,10 +6127,10 @@ pub const App = struct {
     /// A signature of which list is currently active (focus + tab + drill +
     /// tree), so a range selection can detect when it no longer applies.
     fn activeListKey(self: *const App) u64 {
-        var k: u64 = @intFromEnum(self.focus);
-        k = k * 8 + @intFromEnum(self.files_tab);
-        k = k * 8 + @intFromEnum(self.branches_tab);
-        k = k * 4 + @intFromEnum(self.commits_tab);
+        var k: u64 = @backingInt(self.focus);
+        k = k * 8 + @backingInt(self.files_tab);
+        k = k * 8 + @backingInt(self.branches_tab);
+        k = k * 4 + @backingInt(self.commits_tab);
         k = k * 2 + @intFromBool(self.branch_commits_active);
         k = k * 2 + @intFromBool(self.branchFilesActive());
         k = k * 2 + @intFromBool(self.commitsFilesActive());
@@ -10241,7 +10239,7 @@ pub const App = struct {
         if (kind == .push_upstream) {
             // Prefill "<suggested remote> <current branch>" so confirming with
             // enter pushes to <remote>/<branch> and sets it as the upstream.
-            const pf = try std.fmt.allocPrint(self.allocator, "{s} {s}", .{ self.suggestedRemote(), self.data.current_branch });
+            const pf = try self.allocator.print("{s} {s}", .{ self.suggestedRemote(), self.data.current_branch });
             defer self.allocator.free(pf);
             try self.input_buffer.appendSlice(self.allocator, pf);
         } else if (prefill.len > 0) {
@@ -10729,19 +10727,19 @@ pub const App = struct {
     }
 
     fn promptDraft(self: *const App, kind: TextPromptKind) []const u8 {
-        return self.prompt_drafts[@intFromEnum(kind)];
+        return self.prompt_drafts[@backingInt(kind)];
     }
 
     fn savePromptDraft(self: *App, kind: TextPromptKind) void {
         const text = std.mem.trim(u8, self.input_buffer.items, " \t\r\n");
         const dup = self.allocator.dupe(u8, text) catch return;
-        self.allocator.free(self.prompt_drafts[@intFromEnum(kind)]);
-        self.prompt_drafts[@intFromEnum(kind)] = dup;
+        self.allocator.free(self.prompt_drafts[@backingInt(kind)]);
+        self.prompt_drafts[@backingInt(kind)] = dup;
     }
 
     fn clearPromptDraft(self: *App, kind: TextPromptKind) void {
-        self.allocator.free(self.prompt_drafts[@intFromEnum(kind)]);
-        self.prompt_drafts[@intFromEnum(kind)] = &.{};
+        self.allocator.free(self.prompt_drafts[@backingInt(kind)]);
+        self.prompt_drafts[@backingInt(kind)] = &.{};
     }
 
     /// True once a username and password/token have been entered this session.
@@ -11460,7 +11458,7 @@ pub const App = struct {
         self.pr_ctx_target = self.allocator.dupe(u8, t) catch &.{};
         self.pr_ctx_three_dot = three_dot;
         self.allocator.free(self.pr_doc_key);
-        self.pr_doc_key = std.fmt.allocPrint(self.allocator, "{s}{s}", .{ if (three_dot) "b:" else "c:", t }) catch &.{};
+        self.pr_doc_key = self.allocator.print("{s}{s}", .{ if (three_dot) "b:" else "c:", t }) catch &.{};
         // Snapshot the tip/base SHAs so a later reopen can detect staleness.
         self.allocator.free(self.pr_doc_target_sha);
         self.pr_doc_target_sha = self.git.revParse(t) orelse &.{};
@@ -11563,7 +11561,7 @@ pub const App = struct {
         const text = switch (which) {
             .title => try self.allocator.dupe(u8, self.pr_doc_title),
             .body => try self.allocator.dupe(u8, self.pr_doc_body),
-            .both => try std.fmt.allocPrint(self.allocator, "{s}\n\n{s}", .{ self.pr_doc_title, self.pr_doc_body }),
+            .both => try self.allocator.print("{s}\n\n{s}", .{ self.pr_doc_title, self.pr_doc_body }),
         };
         if (self.clipboard_request) |c| self.allocator.free(c);
         self.clipboard_request = text;
@@ -12138,7 +12136,7 @@ pub const App = struct {
         };
         defer self.allocator.free(patch);
 
-        const base_ref = try std.fmt.allocPrint(self.allocator, "{s}^", .{commits[i].hash});
+        const base_ref = try self.allocator.print("{s}^", .{commits[i].hash});
         defer self.allocator.free(base_ref);
 
         var aw: std.Io.Writer.Allocating = .init(self.allocator);
@@ -12539,9 +12537,9 @@ pub const App = struct {
         if (self.diff_base) |base| {
             const target = diffmode_mod.selectedRefForDiff(self);
             if (target == null)
-                return self.setCheapPreview(try std.fmt.allocPrint(self.allocator, "Diffing from {s}.\n\nSelect a commit or branch to compare against.\n", .{base}));
+                return self.setCheapPreview(try self.allocator.print("Diffing from {s}.\n\nSelect a commit or branch to compare against.\n", .{base}));
             if (std.mem.eql(u8, base, target.?))
-                return self.setCheapPreview(try std.fmt.allocPrint(self.allocator, "Diffing from {s}.\n\nThat is the base itself - move to another ref.\n", .{base}));
+                return self.setCheapPreview(try self.allocator.print("Diffing from {s}.\n\nThat is the base itself - move to another ref.\n", .{base}));
             // Reverse swaps which side is the diff's "from" and "to".
             return self.requestGitPreview(.{ .diff_refs = .{
                 .base = if (self.diff_reverse) target.? else base,
@@ -12557,12 +12555,12 @@ pub const App = struct {
                 // for the selected entry rather than a diff.
                 if (self.files_tab == .worktrees) {
                     if (self.selectedWorktree()) |wt|
-                        return self.setCheapPreview(try std.fmt.allocPrint(self.allocator, "Worktree{s}\nPath:   {s}\nBranch: {s}\n", .{ if (wt.is_current) " (current)" else "", wt.path, wt.branch }));
+                        return self.setCheapPreview(try self.allocator.print("Worktree{s}\nPath:   {s}\nBranch: {s}\n", .{ if (wt.is_current) " (current)" else "", wt.path, wt.branch }));
                     return self.setCheapPreview(try self.allocator.dupe(u8, "No worktrees.\n"));
                 }
                 if (self.files_tab == .submodules) {
                     if (self.selectedSubmodule()) |sm|
-                        return self.setCheapPreview(try std.fmt.allocPrint(self.allocator, "Submodule ({s})\nPath: {s}\nSHA:  {s}\n\nspace to init/update.\n", .{ sm.stateLabel(), sm.path, sm.sha }));
+                        return self.setCheapPreview(try self.allocator.print("Submodule ({s})\nPath: {s}\nSHA:  {s}\n\nspace to init/update.\n", .{ sm.stateLabel(), sm.path, sm.sha }));
                     return self.setCheapPreview(try self.allocator.dupe(u8, "No submodules.\n"));
                 }
                 if (self.tree_view) {
@@ -12595,7 +12593,7 @@ pub const App = struct {
                 // The remotes list shows the selected remote's URL.
                 if (self.remotesListActive()) {
                     if (self.selectedRemote()) |remote|
-                        return self.setCheapPreview(try std.fmt.allocPrint(self.allocator, "Remote: {s}\nURL:    {s}\n\nenter to view its branches.\n", .{ remote.name, remote.url }));
+                        return self.setCheapPreview(try self.allocator.print("Remote: {s}\nURL:    {s}\n\nenter to view its branches.\n", .{ remote.name, remote.url }));
                     return self.setCheapPreview(try self.allocator.dupe(u8, "No remotes.\n"));
                 }
                 if (self.selectedBranchRefName()) |name| return self.requestGitPreview(.{ .branch = name });
@@ -12690,21 +12688,21 @@ pub const App = struct {
     fn previewKey(self: *App, gpa: std.mem.Allocator, kind: PreviewKind) ![]u8 {
         const ctx = self.config.diff_context;
         return switch (kind) {
-            .file => |f| std.fmt.allocPrint(gpa, "f:{d}:{c}{c}{c}:{s}", .{
+            .file => |f| gpa.print("f:{d}:{c}{c}{c}:{s}", .{
                 ctx,
                 @as(u8, if (f.tracked) 'T' else 'u'),
                 @as(u8, if (f.has_staged) 'S' else '_'),
                 @as(u8, if (f.has_unstaged) 'U' else '_'),
                 f.path,
             }),
-            .dir => |p| std.fmt.allocPrint(gpa, "fd:{d}:{s}", .{ ctx, p }),
-            .branch => |name| std.fmt.allocPrint(gpa, "b:{s}", .{name}),
-            .commit => |hash| std.fmt.allocPrint(gpa, "c:{d}:{s}", .{ ctx, hash }),
-            .commit_file => |cf| std.fmt.allocPrint(gpa, "cf:{d}:{s}:{s}", .{ ctx, cf.hash, cf.path }),
-            .commit_dir => |cd| std.fmt.allocPrint(gpa, "cd:{d}:{s}:{s}", .{ ctx, cd.hash, cd.path }),
-            .commit_range => |r| std.fmt.allocPrint(gpa, "crg:{d}:{s}:{s}", .{ ctx, r.from, r.to }),
-            .stash => |s| std.fmt.allocPrint(gpa, "s:{d}:{s}", .{ ctx, s.hash }),
-            .diff_refs => |dr| std.fmt.allocPrint(gpa, "dr:{d}:{c}:{s}:{s}", .{ ctx, @as(u8, if (dr.three_dot) '3' else '2'), dr.base, dr.target }),
+            .dir => |p| gpa.print("fd:{d}:{s}", .{ ctx, p }),
+            .branch => |name| gpa.print("b:{s}", .{name}),
+            .commit => |hash| gpa.print("c:{d}:{s}", .{ ctx, hash }),
+            .commit_file => |cf| gpa.print("cf:{d}:{s}:{s}", .{ ctx, cf.hash, cf.path }),
+            .commit_dir => |cd| gpa.print("cd:{d}:{s}:{s}", .{ ctx, cd.hash, cd.path }),
+            .commit_range => |r| gpa.print("crg:{d}:{s}:{s}", .{ ctx, r.from, r.to }),
+            .stash => |s| gpa.print("s:{d}:{s}", .{ ctx, s.hash }),
+            .diff_refs => |dr| gpa.print("dr:{d}:{c}:{s}:{s}", .{ ctx, @as(u8, if (dr.three_dot) '3' else '2'), dr.base, dr.target }),
         };
     }
 
@@ -12844,7 +12842,7 @@ pub const App = struct {
             },
             .commit_range => |r| {
                 empty_msg = "No changes across the selected commits.\n";
-                const from_parent = try std.fmt.allocPrint(page_alloc, "{s}^", .{r.from});
+                const from_parent = try page_alloc.print("{s}^", .{r.from});
                 defer page_alloc.free(from_parent);
                 // Bounded stat + skip-if-huge patch, like `.commit` and
                 // `.diff_refs`: a range spanning many commits can be enormous, and
@@ -12906,7 +12904,7 @@ pub const App = struct {
                 // target's own changes since it diverged, the GitHub-PR view) and
                 // is passed as one ref-spec arg; two-dot takes the refs positionally.
                 if (dr.three_dot) {
-                    const spec = try std.fmt.allocPrint(page_alloc, "{s}...{s}", .{ dr.base, dr.target });
+                    const spec = try page_alloc.print("{s}...{s}", .{ dr.base, dr.target });
                     defer page_alloc.free(spec);
                     try sections.append(page_alloc, .{
                         .argv = try dupArgv(&.{ "diff", "--no-ext-diff", "--color=always", "--stat", spec }),
@@ -13201,7 +13199,7 @@ pub const App = struct {
     }
 
     pub fn beginOpFmt(self: *App, comptime fmt: []const u8, args: anytype) !void {
-        const command = try std.fmt.allocPrint(self.allocator, fmt, args);
+        const command = try self.allocator.print(fmt, args);
         defer self.allocator.free(command);
         try self.beginOp(command);
     }
@@ -13228,7 +13226,7 @@ pub const App = struct {
         self.mode = .operation;
         // Mirror the outcome in the bottom bar for a glance after dismissal.
         self.allocator.free(self.message);
-        self.message = try std.fmt.allocPrint(self.allocator, "{s}", .{summary});
+        self.message = try self.allocator.print("{s}", .{summary});
         self.footer_sel_active = false;
         self.footer_sel_dragged = false;
     }
@@ -13319,7 +13317,7 @@ pub const App = struct {
                 }
             }
         }
-        self.lock_path = try std.fmt.allocPrint(self.allocator, "{s}/.git/index.lock", .{self.git.root});
+        self.lock_path = try self.allocator.print("{s}/.git/index.lock", .{self.git.root});
     }
 
     /// Drop any pending lock-recovery state (on confirm/cancel/shutdown).
@@ -13421,7 +13419,7 @@ pub const App = struct {
         var mutable = result;
         defer mutable.deinit(self.allocator);
         if (mutable.ok()) {
-            const summary = try std.fmt.allocPrint(self.allocator, success_fmt, args);
+            const summary = try self.allocator.print(success_fmt, args);
             defer self.allocator.free(summary);
             try self.reportSuccess(summary, mutable.stdout);
         } else {
@@ -13507,7 +13505,7 @@ pub const App = struct {
         }
         const job = try mutation.dupe(page_alloc);
         errdefer job.deinit(page_alloc);
-        const msg = try std.fmt.allocPrint(page_alloc, success_fmt, args);
+        const msg = try page_alloc.print(success_fmt, args);
         errdefer page_alloc.free(msg);
         if (meta.command.len > 0) self.git.recordRaw(meta.command);
 
@@ -13657,14 +13655,14 @@ pub const App = struct {
         // result_dialog policy as git actions.
         if (self.config.command_output == .show) {
             if (result.ok()) {
-                const summary = try std.fmt.allocPrint(self.allocator, "ran: {s}", .{command});
+                const summary = try self.allocator.print("ran: {s}", .{command});
                 defer self.allocator.free(summary);
                 try self.finishOp(true, summary, result.stdout);
             } else {
                 try self.finishOp(false, "command failed", if (result.stderr.len > 0) result.stderr else result.stdout);
             }
         } else if (result.ok()) {
-            const summary = try std.fmt.allocPrint(self.allocator, "ran: {s}", .{command});
+            const summary = try self.allocator.print("ran: {s}", .{command});
             defer self.allocator.free(summary);
             try self.reportSuccess(summary, result.stdout);
         } else {
@@ -13874,7 +13872,7 @@ pub const App = struct {
         // point outside the visible list. Building a DAG from those dangling links
         // accumulates lanes without bound (worst case a new lane per commit), which
         // blows up the pipe arrays and can overflow the i16 lane positions and
-        // abort under ReleaseSafe. The graph is meaningless for a filtered log
+        // abort in `safe` builds. The graph is meaningless for a filtered log
         // anyway, so skip it while any filter is active (issue #39).
         if (self.git.hasLogFilter()) return;
         self.inline_graph = graphlanes_mod.build(self.allocator, self.data.commits) catch null;
@@ -19124,7 +19122,7 @@ pub fn webUrlFromRemote(allocator: std.mem.Allocator, remote: []const u8) !?[]u8
 
     path = std.mem.trim(u8, path, "/");
     if (host.len == 0 or path.len == 0) return null;
-    return try std.fmt.allocPrint(allocator, "https://{s}/{s}", .{ host, path });
+    return try allocator.print("https://{s}/{s}", .{ host, path });
 }
 
 // --- Real-repo staging integration test harness --------------------------------
@@ -19765,7 +19763,7 @@ test "esc inside a drilled remote clears the filter first, then backs out" {
     var no_files = [_]model.FileStatus{};
     var app = try testApp(a, &no_files);
     defer deinitTestApp(&app);
-    var remotes = [_]model.Remote{ .{ .name = @constCast("origin") } };
+    var remotes = [_]model.Remote{.{ .name = @constCast("origin") }};
     var rb = [_]model.Branch{
         .{ .name = @constCast("origin/feature/login") },
         .{ .name = @constCast("origin/main") },
@@ -20173,7 +20171,7 @@ test "exe_path keeps the executablePathAlloc sentinel so deinit frees the full a
     // `App.init` stores `std.process.executablePathAlloc`'s `[:0]u8` result:
     // n+1 bytes for an n-byte path. If the field were a plain `[]u8`, the
     // sentinel slice would silently coerce and `deinit` would free only n
-    // bytes. For a power-of-two n the DebugAllocator resolves the free to a
+    // bytes. For a power-of-two n the SafeAllocator resolves the free to a
     // different size class than the allocation and panics "Invalid free" —
     // `/usr/bin/ziggity`, where every distro package installs the binary, is
     // exactly 16 bytes, which is why the crash reproduced for packaged builds

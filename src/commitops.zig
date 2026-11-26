@@ -105,7 +105,7 @@ pub fn rebaseSelectedCommit(app: *App, action: RebaseAction) !void {
 /// Owned string; free with the same allocator.
 fn rebaseBaseRef(allocator: std.mem.Allocator, c: model.Commit) ![]u8 {
     if (c.parents.len == 0) return allocator.dupe(u8, "--root");
-    return std.fmt.allocPrint(allocator, "{s}^", .{c.hash});
+    return allocator.print("{s}^", .{c.hash});
 }
 
 /// Build and run the rebase todo for `action` applied to the contiguous commit
@@ -477,7 +477,7 @@ pub fn discardFilesFromCommit(app: *App) !void {
     var cmd: std.ArrayList(u8) = .empty;
     defer cmd.deinit(app.allocator);
     for (paths.items) |p| {
-        const spec = try std.fmt.allocPrint(app.allocator, "HEAD^:{s}", .{p});
+        const spec = try app.allocator.print("HEAD^:{s}", .{p});
         defer app.allocator.free(spec);
         try cmd.appendSlice(app.allocator, "if git cat-file -e ");
         try shellQuote(&cmd, app.allocator, spec);

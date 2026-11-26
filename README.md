@@ -216,8 +216,8 @@ sha256sum --ignore-missing -c checksums.txt   # macOS: shasum -a 256 --ignore-mi
 ```sh
 git clone https://github.com/simoarpe/ziggity
 cd ziggity
-zig build -Doptimize=ReleaseSafe     # binary at ./zig-out/bin/ziggity
-zig build test                       # (optional) run the test suite
+zig build -Doptimize=safe  # binary at ./zig-out/bin/ziggity
+zig build test            # (optional) run the test suite
 ```
 
 With Nix, `nix develop` drops you into a shell with the right Zig version, and
@@ -243,7 +243,7 @@ Zig cross-compiles to any target with `-Dtarget=<arch>-<os>-<abi>`, no extra
 toolchain required. For example, the Android (Termux) binary:
 
 ```sh
-zig build -Dtarget=aarch64-linux-android -Doptimize=ReleaseSafe
+zig build -Dtarget=aarch64-linux-android -Doptimize=safe
 # static ARM64 binary at ./zig-out/bin/ziggity, ready to sideload into Termux
 ```
 
@@ -544,9 +544,9 @@ the same list in short form.
 ## Development
 
 ```sh
-zig build                                  # debug build
-zig build test --summary all               # run all tests
-zig build -Doptimize=ReleaseFast           # optimized build
+zig build                    # debug build
+zig build test --summary all  # run all tests
+zig build -Doptimize=fast     # optimized build
 ```
 
 ### Source Layout

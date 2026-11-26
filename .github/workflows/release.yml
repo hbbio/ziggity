@@ -66,9 +66,8 @@ jobs:
 
           for t in "${targets[@]}"; do
             echo "::group::$t"
-            # ReleaseSafe: optimized, but keeps runtime safety checks (good for
-            # a tool that shells out to git and touches your repo).
-            zig build -Dtarget="$t" -Doptimize=ReleaseSafe --prefix "zig-out/$t"
+            # The safe mode keeps runtime safety checks in optimized builds.
+            zig build -Dtarget="$t" -Doptimize=safe --prefix "zig-out/$t"
 
             bindir="zig-out/$t/bin"
             name="ziggity-${version}-${t}"

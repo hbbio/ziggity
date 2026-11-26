@@ -9,7 +9,7 @@ command, so the numbers are reproducible rather than asserted.
 Build a release binary first, since that is what people install:
 
 ```sh
-zig build -Doptimize=ReleaseSafe
+zig build -Doptimize=safe
 python3 docs/bench/bench.py
 ```
 
@@ -56,7 +56,7 @@ numbers refreshable from this repository.
 Refresh it after running a representative benchmark:
 
 ```sh
-zig build -Doptimize=ReleaseSafe
+zig build -Doptimize=safe
 python3 docs/bench/bench.py --reps 7 --website-json docs/bench/website-metrics.json
 ```
 

@@ -238,7 +238,7 @@ fn nextAvailNew(taken: *const PosSet, traversed_cont: *const PosSet) i16 {
 }
 
 fn pipeLess(_: void, a: Pipe, b: Pipe) bool {
-    if (a.to_pos == b.to_pos) return @intFromEnum(a.kind) < @intFromEnum(b.kind);
+    if (a.to_pos == b.to_pos) return @backingInt(a.kind) < @backingInt(b.kind);
     return a.to_pos < b.to_pos;
 }
 
